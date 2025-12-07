@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Controle de Validade — Dashboard</title>
+
+  <!-- QuaggaJS 2 (barcode scanner) -->
+  <script src="https://unpkg.com/@ericblade/quagga2/dist/quagga.js"></script>
+  <!-- Chart.js para gráficos -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#f4f7fb; --sidebar:#0f1724; --accent:#0f62fe; --card:#ffffff;
+      --muted:#6b7280; --success:#16a34a; --warning:#f59e0b; --danger:#ef4444;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:#0b1220;min-height:100vh}
+    .app{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+    .sidebar{background:linear-gradient(180deg,var(--sidebar),#071224);color:white;padding:20px;display:flex;flex-direction:column;gap:18px}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#0053d6);display:flex;align-items:center;justify-content:center;font-weight:700;color:white}
+    .nav{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+    .nav button{background:transparent;border:none;color:#cbd5e1;text-align:left;padding:10px 12px;border-radius:8px;cursor:pointer}
+    .nav button.active{background:rgba(255,255,255,0.04);color:white}
+    .sidebar .small{font-size:12px;color:#9aa9bf}
+    .main{padding:20px}
+    header.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+    .searchbar{display:flex;gap:8px;align-items:center}
+    .searchbar input{padding:10px 12px;border-radius:10px;border:1px solid #e6eef8;background:white;min-width:260px}
+    .btn{background:var(--accent);color:white;padding:10px 12px;border-radius:10px;border:none;cursor:pointer}
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(15,98,254,0.12)}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:16px}
+    .card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 6px 20px rgba(9,25,40,0.04);display:flex;flex-direction:column;gap:8px}
+    .card .value{font-size:22px;font-weight:700}
+    .muted{color:var(--muted);font-size:13px}
+    .panel{display:flex;gap:16px}
+    .panel .left{flex:1}
+    .panel .right{width:420px}
+    .table-card{background:var(--card);padding:12px;border-radius:12px;box-shadow:0 6px 18px rgba(9,25,40,0.04)}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{padding:12px;border-bottom:1px solid #f1f5f9;text-align:left}
+    th{font-size:13px;color:var(--muted);font-weight:700}
+    tr:hover td{background:#fbfdff}
+    .status-ok{color:var(--success);font-weight:700}
+    .status-alert{color:var(--warning);font-weight:700}
+    .status-exp{color:var(--danger);font-weight:700}
+    .fab{position:fixed;right:28px;bottom:28px;background:var(--accent);color:white;padding:14px 16px;border-radius:12px;box-shadow:0 10px 30px rgba(15,98,254,0.18);cursor:pointer;border:none}
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.45);z-index:80}
+    .modal.show{display:flex}
+    .modal-box{background:var(--card);width:720px;border-radius:12px;padding:16px;box-shadow:0 12px 40px rgba(2,6,23,0.4)}
+    .form-row{display:flex;gap:8px;margin-bottom:10px}
+    input[type="text"], input[type="date"], input[type="number"], select{padding:10px;border-radius:8px;border:1px solid #e6eef8;background:white;flex:1}
+    .table-wrap{max-height:54vh;overflow:auto}
+    .small-muted{font-size:12px;color:var(--muted)}
+    .scanner-video{width:100%;height:360px;background:#000;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#fff}
+    .scanner-controls{display:flex;gap:8px;align-items:center;margin-top:8px}
+    @media (max-width:980px){
+      .app{grid-template-columns:1fr}
+      .grid{grid-template-columns:1fr}
+      .panel{flex-direction:column}
+      .panel .right{width:100%}
+      .sidebar{flex-direction:row;align-items:center;gap:12px;padding:12px}
+      .nav{display:none}
+    }
+  </style>
+</head>
+<body>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">CV</div>
+      <div>
+        <div style="font-weight:700">Controle de Validade</div>
+        <div class="small">Dashboard Corporate</div>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="Main navigation">
+      <button class="active" onclick="navSelect(event)">Dashboard</button>
+      <button onclick="navSelect(event)">Produtos</button>
+      <button onclick="navSelect(event)">Relatórios</button>
+      <button onclick="navSelect(event)">Configurações</button>
+    </nav>
+
+    <div style="margin-top:auto">
+      <div class="small-muted">Usuário</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+        <div>
+          <div style="font-weight:700">Miller</div>
+          <div class="small-muted">Administrador</div>
+        </div>
+        <button class="ghost" onclick="exportJSON()">Backup</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h2 style="margin:0 0 6px 0">Visão Geral</h2>
+        <div class="small-muted">Resumo rápido do estoque por validade</div>
+      </div>
+
+      <div class="searchbar">
+        <input id="q" placeholder="Buscar produto, código ou filtrar..." oninput="render()" />
+        <div class="actions">
+          <button class="btn" onclick="openAddModal()">Adicionar Produto</button>
+          <button class="btn ghost" onclick="openScanner()">Ler Código (Câmera)</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- SUMMARY CARDS -->
+    <section class="grid">
+      <div class="card">
+        <div class="small-muted">Vencidos</div>
+        <div class="value" id="count-exp">0</div>
+        <div class="small-muted">Produtos com validade já expirada</div>
+      </div>
+      <div class="card">
+        <div class="small-muted">Vencendo (15 dias)</div>
+        <div class="value" id="count-alert">0</div>
+        <div class="small-muted">Produtos que precisam atenção</div>
+      </div>
+      <div class="card">
+        <div class="small-muted">Válidos</div>
+        <div class="value" id="count-ok">0</div>
+        <div class="small-muted">Produtos dentro do prazo</div>
+      </div>
+    </section>
+
+    <!-- PANEL -->
+    <section class="panel">
+      <div class="left">
+        <div class="table-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div>
+              <strong>Produtos</strong>
+              <div class="small-muted">Lista completa com busca e filtros</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select id="filterSelect" onchange="setFilter(this.value)">
+                <option value="todos">Todos</option>
+                <option value="validos">Válidos</option>
+                <option value="alerta">Vencendo</option>
+                <option value="vencidos">Vencidos</option>
+              </select>
+              <button class="btn ghost" onclick="exportCSV()">Exportar CSV</button>
+              <button class="btn ghost" onclick="importCSVPrompt()">Importar CSV</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:32%">Produto</th>
+                  <th style="width:14%">Validade</th>
+                  <th style="width:8%">Qtd</th>
+                  <th style="width:18%">Código</th>
+                  <th style="width:12%">Status</th>
+                  <th style="width:16%">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="lista"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <aside class="right">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <strong>Distribuição por status</strong>
+              <div class="small-muted">Visão rápida</div>
+            </div>
+            <div id="total" class="small-muted">0</div>
+          </div>
+          <canvas id="chart" style="margin-top:12px;height:200px"></canvas>
+        </div>
+
+        <div style="height:12px"></div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between">
+            <div>
+              <strong>Operações rápidas</strong>
+              <div class="small-muted">Ações úteis</div>
+            </div>
+          </div>
+
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+            <button class="btn ghost" onclick="printReport()">Imprimir relatório</button>
+            <button class="btn ghost" onclick="exportJSON()">Backup JSON</button>
+            <button class="btn ghost" onclick="clearAll()" style="color:var(--danger);border-color:rgba(239,68,68,0.12)">Limpar tudo</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+</div>
+
+<!-- FAB -->
+<button class="fab" title="Adicionar" onclick="openAddModal()">＋ Adicionar</button>
+
+<!-- MODAL ADD -->
+<div id="modal-add" class="modal" aria-hidden="true">
+  <div class="modal-box">
+    <h3 id="modal-title">Adicionar Produto</h3>
+    <div class="small-muted">Preencha os detalhes. Você pode usar o leitor para preencher o código.</div>
+
+    <div style="margin-top:12px">
+      <div class="form-row">
+        <input id="m-codigo" placeholder="Código (EAN/UPC/QR)" />
+        <input id="m-nome" placeholder="Nome do produto" />
+      </div>
+      <div class="form-row">
+        <input id="m-validade" type="date" />
+        <input id="m-quant" type="number" min="1" value="1" style="width:140px" />
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+        <div style="display:flex;gap:8px">
+          <button class="btn" onclick="saveModal()">Salvar</button>
+          <button class="btn ghost" onclick="closeAddModal()">Cancelar</button>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn ghost" onclick="openScanner()">Ler código</button>
+          <button class="btn ghost" onclick="limparModal()">Limpar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL SCANNER -->
+<div id="modal-scanner" class="modal" aria-hidden="true">
+  <div class="modal-box" style="max-width:920px">
+    <h3>Leitor de Código (QuaggaJS 2)</h3>
+    <div class="small-muted">Aponte a câmera para o código. Escolha câmera se necessário.</div>
+    <div style="margin-top:12px">
+      <div class="scanner-video" id="video-wrap">
+        <div id="interactive" style="width:100%;height:100%"></div>
+      </div>
+      <div class="scanner-controls">
+        <select id="camList" style="min-width:180px"></select>
+        <button class="btn ghost" onclick="switchCamera()">Trocar</button>
+        <button class="btn ghost" onclick="closeScanner()">Fechar</button>
+        <div style="flex:1"></div>
+        <div id="scanResult" style="font-weight:700"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast" style="position:fixed;right:20px;bottom:20px;display:none;background:#0b1220;color:white;padding:12px 16px;border-radius:10px;box-shadow:0 12px 36px rgba(11,18,32,0.35);z-index:100">OK</div>
+
+<!-- Hidden file input -->
+<input type="file" id="file-import" accept=".csv,text/csv" style="display:none" />
+
+<script>
+/* ---------- STORAGE & RENDER ---------- */
+const KEY='cv_dashboard_v1'; let produtos=JSON.parse(localStorage.getItem(KEY)||'[]');
+let editingIndex=null; let filterState='todos'; let chart=null;
+
+function showToast(msg,time=3000){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';clearTimeout(t._timeout);t._timeout=setTimeout(()=>t.style.display='none',time);}
+function saveStorage(){localStorage.setItem(KEY,JSON.stringify(produtos));render();}
+function formatDateISO(d){if(!d)return'';const dt=new Date(d);return dt.toISOString().slice(0,10);}
+function daysRemaining(d){if(!d)return Infinity;const today=new Date();today.setHours(0,0,0,0);const v=new Date(d);v.setHours(23,59,59,999);return Math.ceil((v-today)/(1000*60*60*24));}
+function escapeHtml(s=""){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function render(){
+  const q=(document.getElementById('q').value||'').toLowerCase();
+  const tbody=document.getElementById('lista'); tbody.innerHTML='';
+  let cntExp=0,cntAlert=0,cntOk=0,total=0;
+  const sorted=produtos.slice().sort((a,b)=>{if(!a.validade&&!b.validade)return 0;if(!a.validade)return 1;if(!b.validade)return-1;return a.validade.localeCompare(b.validade);});
+  sorted.forEach((p,i)=>{
+    const dias=daysRemaining(p.validade);
+    if(filterState==='validos'&&dias<=15)return;
+    if(filterState==='alerta'&&!(dias<=15&&dias>=0))return;
+    if(filterState==='vencidos'&&dias>=0)return;
+    if(q){const found=(p.nome||'').toLowerCase().includes(q)||(p.codigo||'').toLowerCase().includes(q);if(!found)return;}
+    total++;
+    let statusText='',statusClass='';
+    if(dias<0){statusText='VENCIDO';statusClass='status-exp';cntExp++;}
+    else if(dias<=15){statusText=`VENCE ${dias}d`;statusClass='status-alert';cntAlert++;}
+    else{statusText=`VÁLIDO ${dias}d`;statusClass='status-ok';cntOk++;}
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${escapeHtml(p.nome||'')}</td><td>${p.validade?formatDateISO(p.validade):'—'}</td><td>${p.quantidade??1}</td><td>${escapeHtml(p.codigo||'')}</td><td class="${statusClass}">${statusText}</td><td><button class="btn ghost" onclick="editProduct(${i})">Editar</button><button class="btn" style="background:var(--danger);border-radius:8px;padding:8px 10px" onclick="deleteProduct(${i})">Excluir</button></td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('count-exp').textContent=cntExp;
+  document.getElementById('count-alert').textContent=cntAlert;
+  document.getElementById('count-ok').textContent=cntOk;
+  document.getElementById('total').textContent=total;
+
+  if(chart){chart.destroy();}
+  const ctx=document.getElementById('chart').getContext('2d');
+  chart=new Chart(ctx,{type:'doughnut',data:{labels:['Válidos','Vencendo','Vencidos'],datasets:[{data:[cntOk,cntAlert,cntExp],backgroundColor:['#16a34a','#f59e0b','#ef4444']}]},options:{plugins:{legend:{position:'bottom'}}}});
+}
+
+render();
+
+/* ---------- MODAL ADD ---------- */
+function openAddModal(){editingIndex=null;document.getElementById('modal-add').classList.add('show');document.getElementById('modal-title').textContent='Adicionar Produto';limparModal();}
+function closeAddModal(){document.getElementById('modal-add').classList.remove('show');}
+function limparModal(){document.getElementById('m-codigo').value='';document.getElementById('m-nome').value='';document.getElementById('m-validade').value='';document.getElementById('m-quant').value=1;}
+function saveModal(){
+  const codigo=document.getElementById('m-codigo').value.trim();
+  const nome=document.getElementById('m-nome').value.trim();
+  const validade=document.getElementById('m-validade').value;
+  const quant=parseInt(document.getElementById('m-quant').value)||1;
+  if(!nome){showToast('Nome obrigatório');return;}
+  const p={codigo,nome,validade,quantidade:quant};
+  if(editingIndex!==null){produtos[editingIndex]=p;editingIndex=null;}else{produtos.push(p);}
+  saveStorage();closeAddModal();
+}
+function editProduct(i){editingIndex=i;const p=produtos[i];document.getElementById('m-codigo').value=p.codigo||'';document.getElementById('m-nome').value=p.nome||'';document.getElementById('m-validade').value=p.validade||'';document.getElementById('m-quant').value=p.quantidade||1;document.getElementById('modal-title').textContent='Editar Produto';document.getElementById('modal-add').classList.add('show');}
+function deleteProduct(i){if(confirm('Excluir produto?')){produtos.splice(i,1);saveStorage();}}
+
+/* ---------- FILTER ---------- */
+function setFilter(v){filterState=v;render();}
+function navSelect(e){document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('active'));e.target.classList.add('active');}
+
+/* ---------- EXPORT / IMPORT ---------- */
+function exportCSV(){let csv='Produto,Validade,Quantidade,Código\n'+produtos.map(p=>`"${p.nome}","${p.validade}",${p.quantidade},"${p.codigo}"`).join('\n');const blob=new Blob([csv],{type:'text/csv'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='produtos.csv';a.click();URL.revokeObjectURL(url);}
+function importCSVPrompt(){document.getElementById('file-import').click();}
+document.getElementById('file-import').addEventListener('change',function(e){const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=function(evt){const lines=evt.target.result.split(/\r?\n/);lines.slice(1).forEach(l=>{const cols=l.split(',');if(cols.length>=4){produtos.push({nome:cols[0].replace(/"/g,''),validade:cols[1].replace(/"/g,''),quantidade:parseInt(cols[2])||1,codigo:cols[3].replace(/"/g,'')})}});saveStorage();};reader.readAsText(f);});
+function exportJSON(){const data=JSON.stringify(produtos,null,2);const blob=new Blob([data],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='produtos.json';a.click();URL.revokeObjectURL(url);}
+function clearAll(){if(confirm('Apagar todos os produtos?')){produtos=[];saveStorage();}}
+
+/* ---------- PRINT ---------- */
+function printReport(){const w=window.open();w.document.write('<pre>'+JSON.stringify(produtos,null,2)+'</pre>');w.print();}
+
+/* ---------- SCANNER (QUAGGA2) ---------- */
+let quaggaRunning=false; let availableCameras=[]; let selectedDeviceId=null; let lastDetected=null; let detectionCooldown=false;
+
+async function listCameras(){
+  const devices=await navigator.mediaDevices.enumerateDevices();
+  availableCameras=devices.filter(d=>d.kind==='videoinput');
+  const sel=document.getElementById('camList');
+  sel.innerHTML='';availableCameras.forEach((d,i)=>{const opt=document.createElement('option');opt.value=d.deviceId;opt.textContent=d.label||`Câmera ${i+1}`;sel.appendChild(opt);});
+  if(availableCameras.length>0) selectedDeviceId=availableCameras[0].deviceId;
+}
+
+async function openScanner(){
+  document.getElementById('modal-scanner').classList.add('show');
+  document.getElementById('scanResult').textContent='';
+  lastDetected=null; detectionCooldown=false;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices){showToast('API de câmera não suportada');return;}
+  await listCameras();
+  startQuagga();
+}
+
+function startQuagga(){
+  if(quaggaRunning) return; if(!selectedDeviceId){showToast('Nenhuma câmera disponível');return;}
+  Quagga.init({
+    inputStream:{name:"Live",type:"LiveStream",target:document.querySelector('#interactive'),
+      constraints:{deviceId:{exact:selectedDeviceId},facingMode:"environment",width:{ideal:1280},height:{ideal:720}}},
+    locator:{patchSize:"medium",halfSample:true},locate:true,
+    decoder:{readers:["ean_reader","ean_8_reader","upc_reader","upc_e_reader","code_128_reader","code_39_reader","i2of5_reader"],multiple:false},
+    numOfWorkers:navigator.hardwareConcurrency?Math.max(1,Math.min(4,navigator.hardwareConcurrency-1)):2,frequency:10
+  },function(err){if(err){console.error(err);showToast('Erro ao iniciar leitor');return;}Quagga.onDetected(onQuaggaDetected);Quagga.start();quaggaRunning=true;showToast('Scanner iniciado');});
+}
+
+function onQuaggaDetected(data){
+  try{
+    if(detectionCooldown) return;
+    const code=data?.codeResult?.code||data?.codeResult?.decodedCodes?.[0]?.code;
+    if(!code) return; if(lastDetected&&lastDetected===code) return;
+    lastDetected=code; detectionCooldown=true;
+    document.getElementById('scanResult').textContent=code;
+    document.getElementById('m-codigo').value=code;
+    showToast('Código detectado: '+code,1200);
+    setTimeout(()=>{detectionCooldown=false;lastDetected=null;},1200);
+  }catch(e){console.error(e);}
+}
+
+function closeScanner(){if(quaggaRunning){Quagga.stop();Quagga.offDetected(onQuaggaDetected);quaggaRunning=false;}document.getElementById('modal-scanner').classList.remove('show');document.getElementById('scanResult').textContent='';}
+function switchCamera(){const sel=document.getElementById('camList');selectedDeviceId=sel.value;if(quaggaRunning){Quagga.stop();quaggaRunning=false;}startQuagga();}
+</script>
+</body>
+</html>
